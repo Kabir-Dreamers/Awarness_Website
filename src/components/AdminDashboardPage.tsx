@@ -126,23 +126,26 @@ export function AdminDashboardPage({ language, onNavigate }: AdminDashboardPageP
         params.set('urgency', filterUrgency);
         if (filterDateFrom) params.set('dateFrom', filterDateFrom);
 
-        const res = await fetch(`/api/admin/reports?${params.toString()}`, {
-          headers: { Authorization: `Bearer ${authToken}` },
-        });
+        const res = await safeFetchJson<{ ok?: boolean; reports?: AdminReportRecord[] }>(
+          `/api/admin/reports?${params.toString()}`,
+          {
+            headers: { Authorization: `Bearer ${authToken}` },
+          },
+          language
+        );
         if (res.status === 401) {
           setToken(null);
           setReports([]);
           return;
         }
-        const data = await res.json();
-        if (data?.ok && Array.isArray(data.reports)) {
-          setReports(data.reports);
+        if (res.ok && res.data?.ok && Array.isArray(res.data.reports)) {
+          setReports(res.data.reports);
         }
       } finally {
         setLoadingReports(false);
       }
     },
-    [filterCategory, filterDateFrom, filterUrgency]
+    [filterCategory, filterDateFrom, filterUrgency, language]
   );
 
   const fetchCustomResources = useCallback(async () => {
@@ -240,8 +243,9 @@ export function AdminDashboardPage({ language, onNavigate }: AdminDashboardPageP
     if (!token || !selectedReport) return;
     setSavingReport(true);
     setSaveFeedback(null);
-    try {
-      const res = await fetch(`/api/admin/reports/${selectedReport.reportId}`, {
+    const res = await safeFetchJson<{ ok?: boolean }>(
+      `/api/admin/reports/${selectedReport.reportId}`,
+      {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -252,27 +256,31 @@ export function AdminDashboardPage({ language, onNavigate }: AdminDashboardPageP
           publicGuidanceNote: draftPublicNote,
           internalNotes: draftInternalNote,
         }),
-      });
-      if (res.status === 401) {
-        handleSignOut();
-        return;
-      }
-      const data = await res.json();
-      if (data?.ok) {
-        setSaveFeedback(hr.admin.savedSuccess);
-        await fetchReports(token);
-      }
-    } finally {
+      },
+      language
+    );
+    if (res.status === 401) {
+      handleSignOut();
       setSavingReport(false);
+      return;
     }
+    if (res.ok && res.data?.ok) {
+      setSaveFeedback(hr.admin.savedSuccess);
+      await fetchReports(token);
+    }
+    setSavingReport(false);
   };
 
   const handleDeleteReport = async (id: string) => {
     if (!token) return;
-    const res = await fetch(`/api/admin/reports/${id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    const res = await safeFetchJson<{ ok?: boolean }>(
+      `/api/admin/reports/${id}`,
+      {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      },
+      language
+    );
     if (res.status === 401) {
       handleSignOut();
       return;
@@ -289,8 +297,9 @@ export function AdminDashboardPage({ language, onNavigate }: AdminDashboardPageP
     if (!token) return;
     setResError(null);
     setResSubmitting(true);
-    try {
-      const res = await fetch('/api/admin/support-resources', {
+    const res = await safeFetchJson<{ ok?: boolean; error?: string }>(
+      '/api/admin/support-resources',
+      {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -309,34 +318,38 @@ export function AdminDashboardPage({ language, onNavigate }: AdminDashboardPageP
           operatorBn: resOperatorBn,
           operatorEn: resOperatorEn,
         }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data?.ok) {
-        setResError(data?.error || 'Could not add resource.');
-        return;
-      }
-      setResNameBn('');
-      setResNameEn('');
-      setResDescBn('');
-      setResDescEn('');
-      setResPhone('');
-      setResWebsite('https://');
-      setResHoursBn('');
-      setResHoursEn('');
-      setResOperatorBn('');
-      setResOperatorEn('');
-      await fetchCustomResources();
-    } finally {
+      },
+      language
+    );
+    if (!res.ok || !res.data?.ok) {
+      setResError(res.errorMessage || res.data?.error || 'Could not add resource.');
       setResSubmitting(false);
+      return;
     }
+    setResNameBn('');
+    setResNameEn('');
+    setResDescBn('');
+    setResDescEn('');
+    setResPhone('');
+    setResWebsite('https://');
+    setResHoursBn('');
+    setResHoursEn('');
+    setResOperatorBn('');
+    setResOperatorEn('');
+    await fetchCustomResources();
+    setResSubmitting(false);
   };
 
   const handleRemoveResource = async (id: string) => {
     if (!token) return;
-    const res = await fetch(`/api/admin/support-resources/${id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    const res = await safeFetchJson<{ ok?: boolean }>(
+      `/api/admin/support-resources/${id}`,
+      {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      },
+      language
+    );
     if (res.ok) {
       await fetchCustomResources();
     }
